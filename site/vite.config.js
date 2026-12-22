@@ -12,5 +12,9 @@ export default defineConfig(({ mode }) => {
       __COGNITO_IDENTITY_POOL_ID__: JSON.stringify(env.VITE_COGNITO_IDENTITY_POOL_ID)
     },
     plugins: [react()],
+    build: {
+      // Rollup's tree-shaking takes minutes on this bundle.
+      rollupOptions: { treeshake: false },
+    },
   }
 })

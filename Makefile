@@ -17,10 +17,10 @@ run:
 	cd $(SITE_DIR) && npm run dev
 
 test: setup
-	cd $(SITE_DIR) && npm test
+	cd $(SITE_DIR) && npm run lint && npm test
 
-screenshots: setup
-	cd $(SITE_DIR) && npm run test:screenshots
+test-browser: setup
+	cd $(SITE_DIR) && npx playwright install chromium && npm run test:browser
 
 build: setup
 	cd $(SITE_DIR) && npm run build
@@ -29,12 +29,12 @@ apply:
 	cd $(TERRAFORM_DIR) && terraform init -input=false && terraform apply -input=false -auto-approve
 
 help:
-	@echo "setup       - npm install in site/"
-	@echo "env         - write site/.env from terraform outputs"
-	@echo "run         - run site dev server"
-	@echo "test        - run site unit test suite"
-	@echo "screenshots - capture Playwright screenshots (needs browser deps)"
-	@echo "build       - build site into site/dist"
-	@echo "apply       - terraform init + apply (needs TF_VAR_owm_api_key; CI runs this on push to main)"
+	@echo "setup        - npm install in site/"
+	@echo "env          - write site/.env from terraform outputs"
+	@echo "run          - run site dev server"
+	@echo "test         - lint and unit tests (100% coverage of utils.js required)"
+	@echo "test-browser - Playwright tests on the production build; screenshots in site/test-results"
+	@echo "build        - build site into site/dist"
+	@echo "apply        - terraform init + apply (needs TF_VAR_owm_api_key; CI runs this on push to main)"
 
-.PHONY: setup env run test screenshots build apply help
+.PHONY: setup env run test test-browser build apply help

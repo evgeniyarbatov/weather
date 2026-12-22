@@ -8,15 +8,13 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test tests/utils.test.js",
-    "test:screenshots": "node --test tests/screenshots.test.js"
+    "test": "node --test --experimental-test-coverage --test-coverage-include=src/utils.js --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/utils.test.js",
+    "test:browser": "node --test tests/layout.test.js tests/behaviour.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.868.0",
     "@aws-sdk/credential-provider-cognito-identity": "^3.864.0",
     "@aws-sdk/lib-dynamodb": "^3.868.0",
-    "bootstrap": "^5.3.7",
-    "lucide-react": "^0.539.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },
