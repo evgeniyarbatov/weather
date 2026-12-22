@@ -39,6 +39,7 @@ make build          # build into site/dist
 - New logic goes in `utils.js` with a unit test. New states or screen sizes go in the browser tests.
 - Browser tests fake Cognito and DynamoDB (`tests/helpers.js`). They never touch AWS.
 - After a visual change, look at `site/test-results/screenshots/`. Passing tests do not mean it looks right.
+- For a visual change, refresh `docs/screenshots/` from there and put the images in the pull request.
 
 ## Gotchas
 
