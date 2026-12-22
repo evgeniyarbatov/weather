@@ -26,6 +26,8 @@ jobs:
 
       - run: make test
 
+      - run: make test-browser
+
       # The wrapper pollutes `terraform output -raw` used by `make env`.
       - uses: hashicorp/setup-terraform@v3
         with:

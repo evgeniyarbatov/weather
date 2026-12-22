@@ -1,186 +1,62 @@
-export const fieldLabels = {
-  timestamp: "Time",
-  main_temp: "Temperature",
-  main_feels_like: "Feels Like",
-  main_humidity: "Humidity",
-  clouds_all: "Clouds",
-  wind_speed: "Wind Speed",
-  wind_gust: "Wind Gust",
-  wind_deg: "Wind Dir",
-}
+const HOUR = 60 * 60 * 1000
+const TIME_ZONE = "Asia/Ho_Chi_Minh"
 
-export const getTimestampField = (items) =>
-  Object.keys(items[0] || {}).find((field) =>
-    field.toLowerCase().includes("timestamp")
-  )
+export const MIN_WEIGHT = 200
+export const MAX_WEIGHT = 900
 
-export const sortItemsByTimestamp = (items, timestampField) => {
-  if (!timestampField) return items
-  return [...items].sort((a, b) => {
-    const aTime =
-      typeof a[timestampField] === "number"
-        ? a[timestampField]
-        : new Date(a[timestampField]).getTime()
-    const bTime =
-      typeof b[timestampField] === "number"
-        ? b[timestampField]
-        : new Date(b[timestampField]).getTime()
-    return bTime - aTime
-  })
-}
-
-export const toTimestampMs = (value) =>
-  typeof value === "number" && value < 1e12
-    ? value * 1000
-    : new Date(value).getTime()
-
-export const formatSummaryTime = (value) => {
-  const date = new Date(value)
-  const month = date.toLocaleString("en-US", { month: "short" })
-  const day = date.getDate()
-  const hours = date.getHours()
-  const displayHour = hours % 12 || 12
-  const ampm = hours >= 12 ? "pm" : "am"
-  return `${displayHour}${ampm} / ${month} ${day}`
-}
-
-const windDirectionFromDegrees = (degrees) => {
-  const directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-  const index = Math.round(degrees / 45) % directions.length
-  return directions[index]
-}
-
-export const formatValue = (key, value) => {
-  if (value === null || value === undefined) return ""
-
-  const lowerKey = key.toLowerCase()
-  const numberValue = typeof value === "number" ? value : Number(value)
-
-  if (key === "timezone" && !Number.isNaN(numberValue)) {
-    const hours = numberValue / 3600
-    return `UTC${hours >= 0 ? "+" : ""}${hours}`
-  }
-
-  if (!Number.isNaN(numberValue)) {
-    // Attach units based on field naming conventions.
-    if (lowerKey.includes("temp") || lowerKey.includes("feels_like")) {
-      return `${numberValue}°C`
-    }
-    if (lowerKey.includes("humidity") || lowerKey.includes("cloud")) {
-      return `${numberValue}%`
-    }
-    if (lowerKey.includes("wind_speed") || lowerKey.includes("wind_gust")) {
-      return `${numberValue} m/s`
-    }
-    if (lowerKey.includes("wind_deg")) {
-      return windDirectionFromDegrees(numberValue)
-    }
-    if (lowerKey.includes("visibility")) return `${numberValue} m`
-    if (lowerKey.includes("lat") || lowerKey.includes("lon")) {
-      return numberValue.toFixed(4)
-    }
-  }
-
-  if (
-    lowerKey.includes("timestamp") ||
-    lowerKey.includes("sunrise") ||
-    lowerKey.includes("sunset") ||
-    lowerKey === "dt"
-  ) {
-    // DynamoDB may store seconds since epoch; convert to ms when needed.
-    const dateValue =
-      typeof value === "number" && value < 1e12 ? value * 1000 : value
-    const date = new Date(dateValue)
-    return date.toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    })
-  }
-
-  return value
-}
-
-export const computeFieldRanges = (items) =>
-  items.reduce((acc, item) => {
-    Object.entries(item).forEach(([key, value]) => {
-      const numberValue = typeof value === "number" ? value : Number(value)
-      if (Number.isNaN(numberValue)) return
-      const current = acc[key] || { min: numberValue, max: numberValue }
-      acc[key] = {
-        min: Math.min(current.min, numberValue),
-        max: Math.max(current.max, numberValue),
-      }
-    })
-    return acc
-  }, {})
-
-export const shouldColorField = (field) => {
-  const lowerField = field.toLowerCase()
-  return !(
-    lowerField.includes("timestamp") ||
-    lowerField.includes("sunrise") ||
-    lowerField.includes("sunset") ||
-    lowerField.includes("timezone") ||
-    lowerField === "dt" ||
-    lowerField.includes("hour")
-  )
-}
-
-export const getFieldColor = (field, value, fieldRanges) => {
-  if (!shouldColorField(field)) return "transparent"
-  const numberValue = typeof value === "number" ? value : Number(value)
-  if (Number.isNaN(numberValue)) return "transparent"
-  const range = fieldRanges[field]
-  if (!range) return "transparent"
-  const isDarkMode =
-    typeof window !== "undefined" &&
-    window.matchMedia &&
-    window.matchMedia("(prefers-color-scheme: dark)").matches
-  if (isDarkMode) return "transparent"
-  // Map the value into a subtle gradient between low/high values.
-  const ratio =
-    range.max === range.min
-      ? 0.5
-      : (numberValue - range.min) / (range.max - range.min)
-  const start = { r: 246, g: 248, b: 255 }
-  const end = { r: 255, g: 232, b: 210 }
-  const r = Math.round(start.r * (1 - ratio) + end.r * ratio)
-  const g = Math.round(start.g * (1 - ratio) + end.g * ratio)
-  const b = Math.round(start.b * (1 - ratio) + end.b * ratio)
-  return `rgba(${r}, ${g}, ${b}, 0.6)`
-}
-
-export const buildMetricTables = (availableFields) =>
-  [
-    { title: "Temperature", fields: ["main_temp", "main_feels_like"] },
-    { title: "Clouds", fields: ["clouds_all"] },
-    { title: "Wind", fields: ["wind_speed", "wind_gust", "wind_deg"] },
-    { title: "Humidity", fields: ["main_humidity"] },
-  ]
-    .map((table) => ({
-      ...table,
-      fields: table.fields.filter((field) => availableFields.has(field)),
+// DynamoDB items -> [{ time, feelsLike }], newest first.
+export const toReadings = (items) =>
+  items
+    .map((item) => ({
+      time: Date.parse(item.timestamp),
+      feelsLike: Number(item.main_feels_like ?? NaN),
     }))
-    .filter((table) => table.fields.length)
+    .filter(({ time, feelsLike }) => Number.isFinite(time) && Number.isFinite(feelsLike))
+    .sort((a, b) => b.time - a.time)
 
-export const labelForField = (field, labels = fieldLabels) =>
-  labels[field] ||
-  field
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase())
-
-export const filterItemsByFieldChange = (items, field) =>
-  items.filter(
-    (item, index) => index === 0 || item[field] !== items[index - 1][field]
+// The reading closest to 24 hours before the latest one, if there is one
+// within 45 minutes (readings are hourly).
+export const findYesterday = (readings) => {
+  const target = readings[0].time - 24 * HOUR
+  const distance = (reading) => Math.abs(reading.time - target)
+  const closest = readings.reduce((best, reading) =>
+    distance(reading) < distance(best) ? reading : best
   )
+  return distance(closest) <= 0.75 * HOUR ? closest : null
+}
 
-export const filterItemsByRoundedChange = (items, field, roundTo) =>
-  items.filter((item, index) => {
-    if (index === 0) return true
-    const currentRounded = Math.floor(Number(item[field]) / roundTo) * roundTo
-    const previousRounded =
-      Math.floor(Number(items[index - 1][field]) / roundTo) * roundTo
-    return currentRounded !== previousRounded
-  })
+// Thin at the coolest point of the last 48 hours, heavy at the hottest.
+export const digitWeight = (readings) => {
+  const [latest] = readings
+  const recent = readings
+    .filter(({ time }) => time >= latest.time - 48 * HOUR)
+    .map(({ feelsLike }) => feelsLike)
+  const min = Math.min(...recent)
+  const max = Math.max(...recent)
+  const ratio = max === min ? 0.5 : (latest.feelsLike - min) / (max - min)
+  return Math.round(MIN_WEIGHT + ratio * (MAX_WEIGHT - MIN_WEIGHT))
+}
+
+export const formatDegrees = (value) => {
+  const rounded = Math.round(value)
+  return `${rounded < 0 ? "\u2212" : ""}${Math.abs(rounded)}°`
+}
+
+export const caption = (readings, now) => {
+  const [latest] = readings
+  if (now - latest.time > 2 * HOUR) {
+    const sameDay = now - latest.time < 24 * HOUR
+    const when = new Date(latest.time).toLocaleString("en-US", {
+      timeZone: TIME_ZONE,
+      hour: "numeric",
+      ...(sameDay ? {} : { month: "short", day: "numeric" }),
+    })
+    return `Reading from ${when}`
+  }
+
+  const yesterday = findYesterday(readings)
+  if (!yesterday) return ""
+  const change = Math.round(latest.feelsLike - yesterday.feelsLike)
+  if (change === 0) return "Same as this time yesterday"
+  return `${Math.abs(change)}° ${change > 0 ? "warmer" : "cooler"} than this time yesterday`
+}

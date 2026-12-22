@@ -1,40 +1,61 @@
+/* Inter, subset to digits, degree and minus. See fonts/LICENSE-Inter.txt. */
+@font-face {
+  font-family: "Inter Digits";
+  src: url("./fonts/inter-digits.woff2") format("woff2");
+  font-weight: 100 900;
+}
+
 :root {
-  color-scheme: light dark;
-  --page-bg: #ffffff;
-  --surface: #ffffff;
-  --text: #333333;
-  --time-col-width: 140px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page-bg: #0f1115;
-    --surface: #0f1115;
-    --text: #e6e9ef;
-  }
-}
-
-@media (max-width: 600px) {
-  :root {
-    --time-col-width: 96px;
-  }
+  color-scheme: light;
+  background: #ffffff;
+  color: #111111;
+  font-family: Inter, system-ui, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
   margin: 0;
-  background: var(--page-bg);
-  color: var(--text);
 }
 
-.table {
-  --bs-table-bg: var(--surface);
-  --bs-table-color: var(--text);
-  color: var(--text);
-  margin: 0 auto;
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
-.table th,
-.table td {
-  padding-left: 0.5rem;
-  padding-right: 0.5rem;
+.digits {
+  margin: 0;
+  font-family: "Inter Digits", Inter, system-ui, sans-serif;
+  /* Inter's digits are 0.727em tall: trim the box to the ink. */
+  line-height: 0.73;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.digits.ready {
+  opacity: 1;
+  transition: opacity 600ms ease-out;
+}
+
+.caption {
+  position: absolute;
+  bottom: calc(8% + env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0 16px;
+  text-align: center;
+  font-size: clamp(0.8rem, 1.8vw, 1rem);
+  color: #767676;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .digits.ready {
+    transition: none;
+  }
 }

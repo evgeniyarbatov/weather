@@ -1,171 +1,106 @@
-import { useEffect, useState } from 'react'
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
-import { DynamoDBDocumentClient, ScanCommand } from '@aws-sdk/lib-dynamodb'
-import { fromCognitoIdentityPool } from '@aws-sdk/credential-provider-cognito-identity'
-import {
-  buildMetricTables,
-  computeFieldRanges,
-  formatSummaryTime,
-  formatValue,
-  filterItemsByFieldChange,
-  filterItemsByRoundedChange,
-  getFieldColor,
-  getTimestampField,
-  labelForField,
-  sortItemsByTimestamp,
-  toTimestampMs,
-} from './utils'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { fetchReadings, loadCached, saveCached } from './readings'
+import { caption, digitWeight, formatDegrees } from './utils'
 
-const region = __AWS_REGION__
-const tableName = __TABLE_NAME__
-const identityPoolId = __COGNITO_IDENTITY_POOL_ID__
+const REFRESH_MS = 10 * 60 * 1000
+const DIGITS_FONT = '100px "Inter Digits"'
 
 function App() {
-  const [items, setItems] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [readings, setReadings] = useState(loadCached)
+  const [now, setNow] = useState(() => Date.now())
+  const [failed, setFailed] = useState(false)
+  const [fontReady, setFontReady] = useState(false)
+  const stageRef = useRef(null)
+  const digitsRef = useRef(null)
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        // Pull the full table once, then sort newest-first by the timestamp field.
-        const client = new DynamoDBClient({
-          region,
-          credentials: fromCognitoIdentityPool({
-            clientConfig: { region },
-            identityPoolId,
-          }),
-        })
-        const docClient = DynamoDBDocumentClient.from(client)
-        const command = new ScanCommand({ TableName: tableName })
-        const result = await docClient.send(command)
-        const fetchedItems = result.Items || []
+    let active = true
 
-        setItems(
-          sortItemsByTimestamp(
-            fetchedItems,
-            getTimestampField(fetchedItems)
-          )
-        )
+    const refresh = async () => {
+      let latest = []
+      try {
+        latest = await fetchReadings()
       } catch (err) {
-        console.error('Error fetching data:', err)
-        setError(err.message)
-      } finally {
-        setLoading(false)
+        console.error('Error fetching readings:', err)
+      }
+      if (!active) return
+      setNow(Date.now())
+      setFailed(latest.length === 0)
+      if (latest.length) {
+        setReadings(latest)
+        saveCached(latest)
       }
     }
-    fetchData()
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+
+    refresh()
+    const intervalId = setInterval(handleVisibility, REFRESH_MS)
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      active = false
+      clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
   }, [])
 
-  if (loading) return <div></div>
-  if (error) return <div>Error: {error}</div>
-  if (items.length === 0) return <div>No data</div>
+  useEffect(() => {
+    // Measure only once the real font is in, or the digits would jump.
+    document.fonts
+      .load(DIGITS_FONT, '0')
+      .catch(() => {})
+      .finally(() => setFontReady(true))
+  }, [])
 
-  const availableFields = new Set(Object.keys(items[0] || {}))
-  const timeField = getTimestampField(items) || "timestamp"
-  const latestTimestamp = toTimestampMs(items[0][timeField])
-  const lastWindowThreshold = latestTimestamp - 12 * 60 * 60 * 1000
-  const lastWindowItems = items.filter(
-    (item) => toTimestampMs(item[timeField]) >= lastWindowThreshold
-  )
+  const hasReading = readings.length > 0
+  const text = hasReading ? formatDegrees(readings[0].feelsLike) : ''
+  const weight = hasReading ? digitWeight(readings) : undefined
 
-  const fieldRanges = computeFieldRanges(items)
-  const metricTables = buildMetricTables(availableFields)
+  const fitDigits = useCallback(() => {
+    const stage = stageRef.current
+    const digits = digitsRef.current
+    if (!stage || !digits) return
+
+    digits.style.fontSize = '100px'
+    const { width, height } = digits.getBoundingClientRect()
+    if (!width || !height) return
+    const scale = Math.min(
+      (stage.clientWidth * 0.9) / width,
+      (stage.clientHeight * 0.55) / height
+    )
+    digits.style.fontSize = `${100 * scale}px`
+  }, [])
+
+  useLayoutEffect(() => {
+    fitDigits()
+    window.addEventListener('resize', fitDigits)
+    return () => window.removeEventListener('resize', fitDigits)
+  }, [text, weight, fontReady, fitDigits])
+
+  useEffect(() => {
+    if (text) document.title = `Feels like ${text}`
+  }, [text])
+
+  if (!hasReading) {
+    return (
+      <main className="stage">{failed && <p className="caption">No reading</p>}</main>
+    )
+  }
 
   return (
-    <div style={{ minHeight: "100vh", padding: "32px 20px", background: "var(--page-bg)", boxSizing: "border-box" }}>
-      <div style={{ maxWidth: "980px", margin: "0 auto", display: "grid", gap: "24px" }}>
-        <div>
-          <div>
-            {metricTables.map((table) => {
-              const field = table.fields[0]
-              const tableItems =
-                field === "main_humidity"
-                  ? filterItemsByRoundedChange(lastWindowItems, field, 10)
-                  : table.title === "Wind"
-                  ? lastWindowItems
-                  : field === "clouds_all"
-                  ? filterItemsByFieldChange(items, field)
-                  : items
-              return (
-                <div key={table.title} className="d-flex justify-content-center" style={{ width: "100%" }}>
-                  <table
-                    className="table text-center"
-                    style={{ borderCollapse: "collapse", marginBottom: "20px", background: "var(--surface)", width: "100%", fontSize: "13px" }}
-                  >
-                    <thead>
-                      <tr>
-                        <th
-                          style={{
-                            border: "none",
-                            padding: "8px 12px",
-                            fontWeight: "600",
-                            color: "var(--text)",
-                            textAlign: "center",
-                            fontSize: "13px",
-                            width: "var(--time-col-width)",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {labelForField(timeField)}
-                        </th>
-                        {table.fields.map((field) => (
-                          <th
-                            key={`${table.title}-head-${field}`}
-                            style={{
-                              border: "none",
-                              padding: "8px 12px",
-                              fontWeight: "600",
-                              color: "var(--text)",
-                              textAlign: "center",
-                              fontSize: "13px",
-                            }}
-                          >
-                            {labelForField(field)}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tableItems.map((item, index) => (
-                        <tr key={`${table.title}-row-${index}`}>
-                          <td
-                            style={{
-                              border: "none",
-                              padding: "8px 12px",
-                              color: "var(--text)",
-                              fontSize: "13px",
-                              width: "var(--time-col-width)",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {formatSummaryTime(item[timeField])}
-                          </td>
-                          {table.fields.map((field) => (
-                            <td
-                              key={`${table.title}-cell-${index}-${field}`}
-                              style={{
-                                border: "none",
-                                padding: "8px 12px",
-                                color: "var(--text)",
-                                fontSize: "13px",
-                                backgroundColor: getFieldColor(field, item[field], fieldRanges),
-                              }}
-                            >
-                              {formatValue(field, item[field])}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      </div>
-    </div>
+    <main className="stage" ref={stageRef}>
+      <h1
+        className={fontReady ? 'digits ready' : 'digits'}
+        ref={digitsRef}
+        style={{ fontWeight: weight }}
+        aria-label={`Feels like ${text}`}
+      >
+        {text}
+      </h1>
+      <p className="caption">{caption(readings, now)}</p>
+    </main>
   )
 }
 

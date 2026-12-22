@@ -1,6 +1,6 @@
 # Weather
 
-Collecting temperature and cloud cover for a given location. Minimal static site to display it. Useful for planning trips and holidays.
+What the temperature feels like in Saigon right now, as one big number. The hotter it is, the heavier the digits.
 
 Live at https://evgeniyarbatov.github.io/weather/
 
@@ -20,5 +20,8 @@ Every push to `main` runs the site tests, `terraform apply`, then builds and pub
 ```
 make env     # write site/.env from Terraform outputs
 make run     # start the dev server
-make test    # run site tests
+make test    # lint and unit tests
+make test-browser    # Playwright tests on the production build
 ```
+
+See [docs/DESIGN.md](docs/DESIGN.md) for the design and the reasons behind it.
