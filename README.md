@@ -26,4 +26,4 @@ make test    # lint and unit tests
 make test-browser    # Playwright tests on the production build
 ```
 
-See [docs/DESIGN.md](docs/DESIGN.md) for the design and the reasons behind it.
+Data flow: [docs/architecture.md](docs/architecture.md). See [docs/DESIGN.md](docs/DESIGN.md) for the design and the reasons behind it.
