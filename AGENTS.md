@@ -49,3 +49,10 @@ make build          # build into site/dist
 - The digits font has no letters. Showing any other character in the big text means rebuilding the font (see the design doc).
 - Tree-shaking is off in `vite.config.js` because Rollup takes minutes on this bundle with it on.
 - The site is served under `/weather/` (Vite `base`).
+
+## Before you finish a change
+
+- Search for functions, files, settings and dependencies the change left unused, and delete them. Don't comment code out.
+- In the same commit, correct whatever the change made wrong in `README.md`, `docs/` and this file. Fix stale lines you come across.
+- If the project's purpose or audience changed, rewrite the opening of `README.md` and this file, and propose a new GitHub description.
+- Run the tests. The `upkeep` workflow also fails on broken doc links, documented `make` targets that don't exist, and unused Python code.
